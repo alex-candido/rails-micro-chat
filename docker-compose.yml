@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:14-alpine
+    container_name: rails_micro_chat_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: rails_micro_chat_development
+    ports:
+      - "5432:5432"
+    networks:
+      - rails-micro-chat-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: rails_micro_chat_redis
+    ports:
+      - "6379:6379"
+    networks:
+      - rails-micro-chat-network
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: rails_micro_chat_server
+    command: bash -c "rm -f tmp/pids/server.pid && bundle exec rails s -p 3000 -b '0.0.0.0'"
+    volumes:
+      - ./server:/app
+      - gem_cache:/usr/local/bundle/gems
+    ports:
+      - "3000:3000"
+    environment:
+      RAILS_ENV: development
+      DATABASE_URL: postgresql://postgres:password@db:5432/rails_micro_chat_development
+      REDIS_URL: redis://redis:6379/1
+    depends_on:
+      - db
+      - redis
+    networks:
+      - rails-micro-chat-network
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: rails_micro_chat_client
+    command: bun run dev --host 0.0.0.0 --port 3001
+    volumes:
+      - ./client:/app
+      - /app/node_modules
+      - /app/.nuxt
+    ports:
+      - "3001:3001"
+    depends_on:
+      - server
+    networks:
+      - rails-micro-chat-network
+
+volumes:
+  postgres_data:
+  gem_cache:
+
+networks:
+  rails-micro-chat-network:
+    driver: bridge
